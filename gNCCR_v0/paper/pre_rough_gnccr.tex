@@ -1,0 +1,542 @@
+%==================================================================
+% Rough-sphere two-temperature granular NCCR (g-NCCR)
+% Target: Physical Review E (REVTeX 4-2, two-column).
+%
+% FRAMING (locked 2026-06-30): structural theorem + honest closure
+% assessment.  Lead with the double-counting theorem and the two-
+% reservoir construction (validated by r* and singularity removal);
+% present our own rough-sphere USF DSMC as a benchmark; state plainly
+% that the first-cumulant closure captures topology and r* but needs
+% the second cumulant for quantitative normal-stress magnitudes.
+%
+% Compile: pdflatex pre_rough_gnccr ; (bibtex) ; pdflatex x2
+%==================================================================
+\documentclass[aps,pre,twocolumn,superscriptaddress,floatfix,nofootinbib]{revtex4-2}
+
+\usepackage{amsmath,amssymb,bm,mathtools}
+\usepackage{graphicx}
+\graphicspath{{../figures/}{figures/}}
+\usepackage{xcolor}
+
+% ---- notation (consistent with granular_nccr_revised.tex) ----
+\newcommand{\Pib}{\boldsymbol{\Pi}}
+\newcommand{\Qb}{\mathbf{Q}}
+\newcommand{\ub}{\mathbf{u}}
+\newcommand{\TrS}[1]{\left[#1\right]^{(2)}}   % traceless symmetric
+\newcommand{\avg}[1]{\langle #1 \rangle}
+\newcommand{\Tt}{T_{\mathrm{t}}}
+\newcommand{\Tr}{T_{\mathrm{r}}}
+\newcommand{\rstar}{r^{\star}}
+\newcommand{\nccr}{g\text{-}\mathrm{NCCR}}
+\newcommand{\TODO}[1]{\textcolor{red}{[\textbf{TODO:} #1]}}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{theorem}{Theorem}
+
+\begin{document}
+
+\title{Why a single-temperature granular NCCR must fail, and a
+two-reservoir cure: a structural theorem and rough-sphere DSMC benchmark}
+
+\author{O.\ Ejtehadi}
+\email{omid@gnu.ac.kr}
+\affiliation{School of Mechanical and Aerospace Engineering, ACTRC \& ReCAPT,
+Gyeongsang National University, Jinju, Republic of Korea}
+
+\date{\today}
+
+\begin{abstract}
+We analyse second-order constitutive modelling of rapid, dilute granular
+gases through the nonlinear coupled constitutive relations (NCCR) framework
+of Myong, built on Eu's generalised hydrodynamics. Our central result is
+structural: we prove that a \emph{single}-temperature granular NCCR cannot
+carry a legitimate non-gradient (Haff-type) source in its excess-normal-stress
+equation, because that source double-counts the collisional cooling already
+removed by the energy balance. The resolution is a \emph{two-reservoir}
+(translational/rotational, two-temperature) construction for rough spheres, in
+which the only admissible non-gradient source is the partition offset between
+the two cooling channels---orthogonal to the total cooling and vanishing at
+equipartition. We obtain the resulting algebraic two-temperature g-NCCR closure
+and test its falsifiable predictions against our own homogeneous direct
+simulation Monte Carlo (DSMC) of the dilute inelastic rough hard-sphere
+Boltzmann equation under uniform shear flow (USF)---data that are, to our
+knowledge, absent from the literature at finite tangential restitution. The
+DSMC, validated in the smooth limit against Astillero--Santos and at finite
+roughness against the exact G\'omez-Gonz\'alez--Garz\'o closure, confirms the
+predicted stationary temperature ratio $\rstar=\Tr/\Tt$ and the qualitative
+saturation of the apparent friction that removes the Grad-13 singularity.
+It also shows, honestly, that the first-cumulant closure underpredicts the
+first normal-stress difference and overshoots the second to $-N_1$: quantitative
+normal-stress magnitudes require a second-cumulant (anisotropic-Gaussian)
+correction. The structural theorem, the two-reservoir construction, and the
+benchmark dataset together delimit what a second-order granular closure can and
+cannot deliver at first cumulant order. An open-source implementation reproduces
+every figure and DSMC dataset.
+\end{abstract}
+
+\maketitle
+
+%====================================================================
+\section{Introduction}\label{sec:intro}
+%====================================================================
+Rapid granular flows are routinely modelled through the kinetic theory of
+granular flow (KTGF) of Jenkins and Savage~\cite{jenkins1983}, Lun
+\textit{et~al.}~\cite{lun1984}, and Garz\'o and Dufty~\cite{garzo1999}; see the
+monographs of Brilliantov and P\"oschel~\cite{brilliantov2004} and
+Garz\'o~\cite{garzo2019} and the review of Goldhirsch~\cite{goldhirsch2003}. These
+closures apply the Chapman--Enskog procedure to the inelastic hard-sphere
+Boltzmann--Enskog equation and yield Navier--Stokes--Fourier (NSF) constitutive
+relations: first order in the gradients, near-Gaussian, and---by
+construction---predicting vanishing normal-stress differences and a Newtonian
+structure. Rapid sheared granular gases are not Newtonian: they exhibit a finite
+first normal-stress difference, shear-rate-dependent rheology, and, in any
+Grad-like second-order closure, a finite-deviation singularity at large shear.
+
+The nonlinear coupled constitutive relations (NCCR) of Myong~\cite{myong1999},
+built on Eu's generalised hydrodynamics~\cite{eu1992}, are a second-order closure
+that addresses exactly these features for rarefied molecular gases, replacing the
+Grad polynomial tail by a nonlinear $\sinh$ relaxation factor that saturates the
+stress and removes the singularity~\cite{myong2014}. Porting NCCR to granular
+gases is therefore natural---but, as we show, not automatic: the naive
+single-temperature port is internally inconsistent, and the consistent
+construction requires the rotational reservoir of rough spheres.
+
+The contributions of this paper are: (i) a \emph{dichotomy theorem}
+(Sec.~\ref{sec:doublecount}) showing the single-temperature granular NCCR cannot
+host a legitimate non-gradient source; (ii) the two-reservoir two-temperature
+construction and its algebraic closure (Secs.~\ref{sec:tworeservoir} and~\ref{sec:closure});
+(iii) the first rough-sphere USF DSMC benchmark at finite tangential restitution
+(Sec.~\ref{sec:dsmc}); and (iv) an honest assessment (Sec.~\ref{sec:results}) that the
+first-cumulant closure captures $\rstar$, the constitutive topology, and the
+saturation that removes the Grad singularity, while the normal-stress magnitudes
+need the second cumulant.
+
+%====================================================================
+\section{Kinetic framework and two temperatures}\label{sec:kinetic}
+%====================================================================
+We consider a dilute gas of identical rough hard spheres of mass $m$, diameter
+$\sigma$, and reduced moment of inertia $\kappa=4I/(m\sigma^2)=2/5$. A collision
+is parametrised by the normal and tangential restitution coefficients
+$e_n,\beta\in[-1,1]$: with $\hat{\bm\sigma}$ the unit line of centres and
+$\mathbf g_c$ the relative velocity of the contact points, the normal component
+reverses with factor $-e_n$ and the tangential component with $-\beta$, the latter
+exchanging translational and rotational energy. Two reduced parameters recur,
+$\tilde\alpha=(1+e_n)/2$ and $\tilde\beta=\kappa(1+\beta)/[2(1+\kappa)]$; the
+smooth limit is $\beta\to-1$ ($\tilde\beta\to0$), in which spin decouples.
+
+Because rotational energy is a separate store, two granular temperatures are
+needed: the translational $\Tt=\tfrac{m}{3}\avg{C^2}$ and the rotational
+$\Tr=\tfrac{I}{3}\avg{w^2}$, with $\mathbf C$ and $\mathbf w$ the peculiar
+translational and angular velocities. The momentum-flux pressure is translational,
+$p=n\Tt=\tfrac13\mathrm{tr}\,\mathbf P$; this normalisation is shared by the DSMC.
+The single-particle distribution obeys the inelastic Boltzmann equation, whose
+collision operator $J$ supplies the cooling and the inter-reservoir exchange that
+drive the balance laws below. The closure variables are the traceless symmetric
+stress $\Pib$, the excess normal stress $\Delta$ (defined in
+Sec.~\ref{sec:tworeservoir}), and the heat flux $\Qb$; the trace of the peculiar
+second moment is pinned to $\Tt$, the lemma underlying Proposition~\ref{prop:pinned}.
+
+%====================================================================
+\section{The double-counting theorem}\label{sec:doublecount}
+%====================================================================
+A natural first attempt at a granular NCCR keeps the molecular-gas structure of
+Myong's closure and simply adds, to the excess-normal-stress ($\Delta$) equation,
+a non-gradient ``Haff'' source $S_\zeta\propto-\zeta(e,\nu)$ representing the
+collisional cooling. We show this single-temperature construction is
+inadmissible: the putative new source is the cooling already carried by the
+energy balance, written under a different name.
+
+Let the excess normal stress be the scalar $h^{(2)}=\tfrac13 mC^2-p/n$, with
+$\mathbf C$ the peculiar velocity. Its reference-state average is the trace of
+the peculiar second moment and is therefore \emph{not} an independent dynamical
+field:
+\begin{proposition}[The single-temperature $\Delta$ is pinned]\label{prop:pinned}
+For smooth spheres $\avg{h^{(2)}}=\Tt-p/n$, which vanishes in the dilute limit
+($p=n\Tt$) and is a fixed equation-of-state offset otherwise. In neither case is
+$\avg{h^{(2)}}$ independent of the translational temperature $\Tt$.
+\end{proposition}
+
+\begin{proposition}[The source is the cooling, counted twice]\label{prop:source}
+The collisional production of $h^{(2)}$ on the reference state is
+\begin{equation}
+\Lambda_2^{\mathrm{cool}}=\avg{h^{(2)}J}\big|_{f_0}
+=\tfrac23\avg{\tfrac12 mC^2 J}\big|_{f_0}=\tfrac23\!\left(-\tfrac32 p\zeta\right)=-p\zeta,
+\label{eq:Lambda2}
+\end{equation}
+the constant $p/n$ piece being a collisional invariant. But $-p\zeta$ is exactly
+the trace-channel cooling that defines the sink in the energy equation. The
+``new'' non-gradient source $S_\zeta$ is the old cooling renamed.
+\end{proposition}
+
+\begin{theorem}[Single-reservoir dichotomy]\label{thm:dichotomy}
+In a single-temperature granular NCCR a solver evolving $(n,\ub,\Tt)$ together
+with the constitutive variables faces only two options, both inadmissible:
+\textbf{(A)} retain $\zeta$ in the $\Tt$-equation \emph{and} $S_\zeta$ in the
+$\Delta$-equation---the one translational reservoir is then drained twice, a
+genuine double-count that violates the energy budget; or \textbf{(B)} move the
+cooling entirely into $\Delta$---but by Proposition~\ref{prop:pinned} the $\Delta$-trace
+\emph{is} $\Tt$, so this merely relabels one scalar equation as another and
+removes the cooling the gas needs to cool and cluster. No third option exists for
+smooth spheres: one reservoir admits one place for the cooling. Hence no
+legitimate non-gradient $\Delta$-source exists at single-reservoir order.
+\end{theorem}
+
+Quantitatively, option~(A) removes a reduced dissipation $2\zeta^\star$ where the
+physics removes $\zeta^\star$ (Sec.~\ref{sec:results}, energy-budget diagnostic).
+Myong's \emph{diatomic} NCCR escapes this because it already has two reservoirs
+(translational and internal): in an elastic collision the total energy is
+conserved and only the \emph{partition} between reservoirs relaxes, so the excess
+normal stress measures a partition lag whose source is absent from the
+total-energy equation. The smooth granular gas lacks the second reservoir and
+cannot copy this structure. The remedy is to supply one---which rough spheres do
+physically.
+
+%====================================================================
+\section{Two reservoirs done right}\label{sec:tworeservoir}
+%====================================================================
+Rough spheres carry rotational kinetic energy $E_{\mathrm r}=\tfrac32 n\Tr$
+alongside the translational $E_{\mathrm t}=\tfrac32 n\Tt$. Tangential friction
+($\beta>-1$) exchanges energy between the two reservoirs at every collision,
+while inelasticity drains both. The collisional energy bookkeeping therefore has
+two independent scalar channels---the \emph{sum} (total energy, which cools) and
+the \emph{difference} (the partition, which relaxes). Writing each source as loss
+plus friction-driven transfer,
+\begin{align}
+\xi_{\mathrm t}&=-\tfrac32 n\big[\zeta_{\mathrm t}\Tt+\gamma(\Tt-\Tr)\big],&
+\xi_{\mathrm r}&=-\tfrac32 n\big[\zeta_{\mathrm r}\Tr-\gamma(\Tt-\Tr)\big],
+\end{align}
+the sum $\xi_{\mathrm t}+\xi_{\mathrm r}=-\tfrac32 n(\zeta_{\mathrm t}\Tt+
+\zeta_{\mathrm r}\Tr)$ is pure loss while the difference retains the exchange
+$\gamma$. Defining the total temperature and the excess normal stress,
+\begin{equation}
+T\equiv\tfrac12(\Tt+\Tr),\qquad
+\Delta\equiv p_{\mathrm t}-p=n\Tt-nT=\tfrac{n}{2}(\Tt-\Tr),
+\label{eq:Tdelta}
+\end{equation}
+identifies $\Delta$ as the partition variable wearing its mechanical name. The
+total-energy equation carries the cooling exactly once,
+\begin{equation}
+3n\,\mathrm{D}_t T=-\Pib:\nabla\ub-\nabla\!\cdot\!\Qb
+-\tfrac32 n\big(\zeta_{\mathrm t}\Tt+\zeta_{\mathrm r}\Tr\big),
+\label{eq:energy_total}
+\end{equation}
+and the excess-normal-stress equation carries the partition,
+\begin{equation}
+\mathrm{D}_t\Delta+\nabla\!\cdot\!\bm\psi^{(2)}
+=\text{(bulk-viscous)}-\frac{\Delta}{\tau_\Delta}
++S_{\mathrm{part}}(e_n,\beta,\nu),
+\label{eq:Delta_rough}
+\end{equation}
+with $S_{\mathrm{part}}\propto\zeta_{\mathrm t}\Tt-\zeta_{\mathrm r}\Tr$.
+\begin{proposition}[No double-counting]\label{prop:nodouble}
+The collisional scalar in Eq.~\eqref{eq:energy_total} is the sum
+$\zeta_{\mathrm t}\Tt+\zeta_{\mathrm r}\Tr$; the non-gradient source in
+Eq.~\eqref{eq:Delta_rough} is the difference $\zeta_{\mathrm t}\Tt-\zeta_{\mathrm r}\Tr$.
+Being linearly independent, the dissipation is \emph{partitioned}, not
+duplicated: Eq.~\eqref{eq:energy_total} fixes the total energy lost, while $\Delta$
+tracks only how that loss splits. At equipartition the partition source vanishes,
+as it must.
+\end{proposition}
+
+%====================================================================
+\section{The algebraic two-temperature g-NCCR closure}\label{sec:closure}
+%====================================================================
+Feeding the rough-sphere moment equations through the first cumulant, the
+adiabatic approximation, and Myong's closing-last balance, and
+non-dimensionalising by the pressure ($\hat\Pib=\Pib/p$, $\hat\Delta=\Delta/p$),
+yields the rough-sphere two-temperature g-NCCR closure
+\begin{subequations}\label{eq:gnccr}
+\begin{align}
+\hat\Pib\,q(\hat R)&=(1+f_b\hat\Delta)\,\hat\Pib_{NS}
++\TrS{\hat\Pib\cdot\nabla\hat\ub},\\
+\hat\Delta\,q(\hat R)&=\hat\Delta_{NS}+\hat S_{\mathrm{part}}(e_n,\beta,\nu)
++\tfrac32 f_b(\hat\Pib+f_b\hat\Delta\,\mathbf I):\nabla\hat\ub,
+\end{align}
+\end{subequations}
+with the heat-flux equation analogous, the Eu first-cumulant factor
+$q(\hat R)=\sinh(c\hat R)/(c\hat R)$, and
+\begin{equation}
+\hat R^2=\hat\Pib:\hat\Pib+\frac{2\gamma'}{f_b}\hat\Delta^2
++\hat\Qb\cdot\hat\Qb,\qquad f_b\equiv\frac{\eta_b(e_n,\beta,\nu)}{\eta(e_n,\beta,\nu)}.
+\label{eq:Rhat}
+\end{equation}
+This algebraic system is solved together with the total-energy
+equation~\eqref{eq:energy_total}: the cooling sits there, the partition source
+$\hat S_{\mathrm{part}}$ sits in Eq.~\eqref{eq:gnccr}, and they are different objects.
+The bulk-to-shear ratio $f_b$ is taken exactly from the Kremer--Santos--Garz\'o
+(2014) dilute rough-sphere transport coefficients (Appendix~\ref{app:coeffs}); the only
+modelled constants are the heat-capacity factor $\gamma'=1/2$ (from the active
+rotational degrees of freedom) and the Eu cumulant constant $c$, whose effects we
+bound in Sec.~\ref{sec:results}. Structurally Eq.~\eqref{eq:gnccr} resembles a
+single-temperature closure, but the meaning of the $\hat\Delta$-source has changed
+decisively, from the total cooling $S_\zeta=-\zeta^\star g_0$ (which
+double-counts) to the differential cooling
+$\hat S_{\mathrm{part}}\propto\zeta_{\mathrm t}\Tt-\zeta_{\mathrm r}\Tr$ (which is
+legitimate and vanishes at equipartition). The nonlinear $q(\hat R)$ factor
+removes the finite-deviation (Grad-13) singularity at $\hat\Pi_{NS}=1$ by
+saturating the stress, as the data in Sec.~\ref{sec:results} confirm.
+
+%====================================================================
+\section{Rough-sphere USF DSMC benchmark}\label{sec:dsmc}
+%====================================================================
+To test the closure we generate our own simulation data, since the dilute
+rough-sphere USF stress tensor at finite tangential restitution appears to be
+absent from the literature. We integrate the dilute inelastic rough hard-sphere
+Boltzmann equation by the direct simulation Monte Carlo (DSMC) method of
+Montanero and Santos, specialised to USF. Written in the peculiar velocity
+$\mathbf V=\mathbf v-\ub$ with the macroscopic field $\ub=(a y,0,0)$, the USF
+Boltzmann equation is spatially homogeneous in the co-moving frame; we therefore
+track $N$ representative particles carrying velocity $\mathbf V_i$ and spin
+$\mathbf W_i$, and advance them by operator splitting: a deterministic shear drift
+$V_x\!\leftarrow\!V_x-aV_y\,\mathrm{d}t$ followed by no-time-counter hard-sphere
+collisions sampled with the inelastic rough-sphere rule (normal and tangential
+restitution $e_n,\beta$; reduced moment of inertia $\kappa=2/5$). All reductions
+use the translational pressure $p=n\Tt=\tfrac13\mathrm{tr}\,\mathbf P$, identical
+to the closure, so that $\mu^\star=|P_{xy}|/p$, $N_1/p$, $N_2/p$, and
+$\rstar=\Tr/\Tt$ carry the same definitions on both sides. Two protocols are used:
+a \emph{free steady} run (viscous heating balances cooling, giving one rheology
+point per $(e_n,\beta)$) and a \emph{thermostatted} run (the translational
+temperature is held fixed and the reduced shear rate $a^\star=a/\nu$ is swept, the
+discriminating saturation experiment). Statistical errors are batch-means standard
+errors; method details and convergence are in Appendix~\ref{app:dsmc}.
+
+Before any rough-sphere result is trusted, the smooth limit $\beta\!\to\!-1$ of
+the free-steady protocol is checked against the digitised IHS rheology of
+Astillero and Santos: $\mu^\star$, $N_1/p$, and $N_2/p$ are reproduced across
+$e_n=0.5$--$0.9$ within the simulation scatter. At finite roughness, the
+free-steady rheology agrees with the exact G\'omez-Gonz\'alez--Garz\'o (GG20)
+dry-granular USF closure for $\mu^\star$ and $N_1$ to $\sim\!3\%$ at every
+$(e_n,\beta)$ tested---an independent validation of the simulation that does not
+rely on the closure under test.
+
+% -------------------- figure floats --------------------
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{figures/fig02_usf_vs_hcs_ratio}
+\caption{Stationary temperature ratio $\Tr/\Tt$ versus tangential restitution.
+The rough-sphere USF DSMC (this work, $e_n=0.8$) lands on the exact USF prediction
+$\theta_{\mathrm{USF}}$ and agrees with Gayen--Alam, and is clearly distinct from
+the homogeneous-cooling ratio: shear and cooling fix different partitions.}
+\label{fig:rstar}
+\end{figure}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{figures/fig17_saturation_hero}
+\caption{The discriminating experiment. Apparent friction $\mu^\star$ versus
+reduced shear rate $a^\star$. Grad-13 diverges at $a^\star\!\approx\!1$; the
+g-NCCR removes the singularity and stays finite. The DSMC saturates to a plateau,
+which the first-cumulant closure misses (smooth overshoots, rough turns over).}
+\label{fig:saturation}
+\end{figure}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{figures/fig10_usf_mu_star}\\[2pt]
+\includegraphics[width=\columnwidth]{figures/fig11_usf_N1}
+\caption{(a) $\mu^\star$ does not discriminate: smooth DSMC lies on the smooth
+single-reservoir curve. (b) First normal-stress difference $N_1/p$: our rough
+DSMC tracks the exact GG20 closure, while the first-cumulant g-NCCR underpredicts
+it by $2$--$3\times$.}
+\label{fig:mu_N1}
+\end{figure}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{figures/fig12_usf_N2}
+\caption{Second normal-stress difference $N_2/p$. The DSMC (rough, this work; and
+smooth Astillero--Santos) is small and negative, tracking the second-cumulant
+Saha--Alam value; the first-cumulant closure overshoots to $-N_1$.}
+\label{fig:N2}
+\end{figure}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{figures/fig08_energy_budget}
+\caption{Energy-budget diagnostic. The single-reservoir closure removes a reduced
+dissipation $2\zeta^\star$ (cooling counted twice); the two-reservoir construction
+removes $\zeta^\star$ once. The shaded area is the spurious extra sink.}
+\label{fig:budget}
+\end{figure}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{figures/fig16_param_sensitivity}
+\caption{Robustness to the two modelled constants. $\gamma'$ and $c$ shift
+$\mu^\star,N_1$ mildly and move the saturation onset; the qualitative results and
+$\rstar$ are unchanged.}
+\label{fig:sensitivity}
+\end{figure}
+
+%====================================================================
+\section{Results}\label{sec:results}
+%====================================================================
+
+\paragraph{Temperature ratio (validated).}
+The stationary ratio $\rstar=\Tr/\Tt$ is the cleanest test of the two-reservoir
+construction, and it is the one the closure gets right. In uniform shear the ratio
+takes the closed form $\theta_{\mathrm{USF}}=\kappa(1+\beta)/(1-\beta+2\kappa)$,
+independent of $e_n$; the free-steady DSMC reproduces it across the full roughness
+range, e.g. $\rstar=0.090,\,0.235,\,0.497,\,1.05$ at $\beta=-0.5,\,0,\,0.5,\,1$
+($e_n=0.8$) against $\theta_{\mathrm{USF}}=0.087,\,0.222,\,0.462,\,1.00$. The
+shear ratio is distinct from the homogeneous-cooling ratio (Fig.~\ref{fig:rstar}),
+confirming that shear and cooling fix different partitions---both captured by the
+respective reservoir balances.
+
+\paragraph{Saturation and the removal of the Grad singularity.}
+Figure~\ref{fig:saturation} is the discriminating experiment. The Grad-13 stress
+diverges at a finite reduced shear rate ($a^\star\!\approx\!1$): the
+finite-deviation singularity. The g-NCCR $q(\hat R)$ factor removes it---the
+apparent friction $\mu^\star$ stays finite for all $a^\star$ and agrees with the
+DSMC up to moderate shear ($a^\star\!\lesssim\!0.5$). At high shear the DSMC
+$\mu^\star$ saturates to a plateau ($\approx\!0.6$) and mildly shear-thins,
+whereas the first-cumulant closure misses the plateau (the smooth branch
+overshoots, the rough branch turns over). The qualitative, structural result---no
+singularity, bounded stress at all shear rates---holds; the quantitative
+high-shear plateau does not, for the same reason the normal stresses do not.
+
+\paragraph{Apparent friction does not discriminate.}
+$\mu^\star$ alone cannot distinguish the closures (Fig.~\ref{fig:mu_N1}a): the smooth
+DSMC of Astillero--Santos falls essentially on the smooth single-reservoir
+``first idea,'' so reproducing $\mu^\star$ is no evidence for a closure. The
+discriminating observables are instead $\rstar$, the saturation ceiling, and the
+normal stresses.
+
+\paragraph{Normal stresses (the honest limitation).}
+The first normal-stress difference $N_1/p$ is finite and substantial, absent in
+NSF/linear KTGF (Fig.~\ref{fig:mu_N1}b). Our rough DSMC tracks the exact GG20 closure
+closely (e.g. $N_1/p=0.81,\,1.24,\,2.0$ at $e_n=0.9,\,0.6$ trends), but the
+first-cumulant g-NCCR underpredicts it by a factor of $2$--$3$ ($N_1/p\!\approx\!
+0.4$ across $e_n$). The second normal-stress difference $N_2/p$ is small and
+negative in the DSMC ($-0.05$ to $-0.07$), consistent with the second-cumulant
+(Saha--Alam) value and with the smooth DSMC of Astillero--Santos
+(Fig.~\ref{fig:N2}). The first-cumulant closure instead \emph{overshoots} to
+$N_2=-N_1$: under uniform shear the coupling $\TrS{\hat\Pib\cdot\nabla\hat\ub}$
+sources the flow and vorticity directions equally, forcing $P_{zz}=P_{xx}$ and an
+$N_2$ an order of magnitude too large. Both normal-stress failures share one
+cause---a single anisotropy tensor cannot resolve the tri-axial stress---and one
+cure: a second (anisotropic-Gaussian) cumulant (Appendix~\ref{app:second_cumulant}).
+
+\paragraph{The double-counting, quantified.}
+The energy-budget diagnostic (Fig.~\ref{fig:budget}) makes Theorem~\ref{thm:dichotomy}
+concrete: the smooth single-reservoir closure removes a reduced dissipation
+$2\zeta^\star$---the cooling once in the energy equation and again through
+$S_\zeta$---whereas the physics, and the two-reservoir construction, remove
+$\zeta^\star$ once. The spurious extra sink is the shaded area.
+
+\paragraph{Robustness to the modelled constants.}
+The closure carries two non-first-principles constants, $\gamma'=1/2$ and the Eu
+cumulant constant $c$. Over a fourfold range of $\gamma'$ the steady $\mu^\star$
+shifts by $1.6\%$ and $N_1$ by $5.7\%$; over Myong's range $c\in[1.0,1.22]$ the
+saturation onset moves but the ceiling shifts by $\sim\!10\%$; and $\rstar$, set
+by kinetic theory rather than the closure, is untouched
+(Fig.~\ref{fig:sensitivity}). The qualitative conclusions are therefore independent
+of the modelled constants.
+
+%====================================================================
+\section{Discussion and conclusions}\label{sec:discussion}
+%====================================================================
+The central message is structural. A single-temperature granular NCCR cannot be
+made consistent: by Theorem~\ref{thm:dichotomy} its only candidate non-gradient source is
+the cooling already carried by the energy balance, so it either double-counts the
+dissipation or relabels the temperature equation. Rough spheres resolve this by
+supplying a genuine second reservoir; the excess normal stress then measures the
+translational/rotational partition, and its non-gradient source is the
+\emph{difference} of the two cooling channels---orthogonal to the total cooling,
+and vanishing at equipartition. The resulting two-temperature g-NCCR is finite at
+all shear rates (the Grad singularity is removed) and reproduces the stationary
+temperature ratio measured in our DSMC.
+
+The benchmark also delimits the closure honestly. The first-cumulant approximation
+captures $\rstar$, the constitutive topology, and the boundedness of the stress,
+but it underpredicts $N_1$ by a factor of $2$--$3$, overshoots $N_2$ to $-N_1$,
+and misses the high-shear plateau of $\mu^\star$. These are one defect, not three:
+a single anisotropy tensor cannot represent a tri-axial stress. The remedy is a
+second (anisotropic-Gaussian) cumulant (Appendix~\ref{app:second_cumulant}), the natural
+next step and the subject of follow-up work.
+
+Several limitations are deliberate. The transport coefficients and the DSMC are
+both dilute Boltzmann; the finite-density Enskog factor $g_0(\nu)$ is left for
+later, and in uniform shear---where all gradient/transport terms vanish
+identically---this restriction is exact and apples-to-apples. The heat-capacity
+factor $\gamma'$ is modelled, but the results are insensitive to it
+(Fig.~\ref{fig:sensitivity}). Calortropy non-negativity is established at first
+cumulant order; higher orders remain open. We have treated uniform shear only;
+granular shock structure and the two-fluid coupling are deferred.
+
+That coupling is the broader motivation. Second-order, non-Newtonian solid-phase
+closures are exactly what dusty/granular two-fluid models for, e.g., lunar
+plume--regolith interaction require, and which the discontinuous-Galerkin
+framework of Ejtehadi and Myong left open on the solid side. The two-temperature
+g-NCCR, with the structural guarantee proved here and the benchmark that bounds
+its first-cumulant accuracy, is a step toward that closure.
+
+In summary: we proved that the single-temperature granular NCCR is inadmissible,
+constructed the two-reservoir cure, generated the first rough-sphere USF DSMC at
+finite tangential restitution, and used it to validate the temperature partition
+and singularity removal while honestly bounding the first-cumulant normal-stress
+accuracy. The theorem and the benchmark together specify what a second-order
+granular closure can and cannot deliver at first cumulant order.
+
+%====================================================================
+\appendix
+%====================================================================
+\section{Second-cumulant normal-stress correction}\label{app:second_cumulant}
+The first cumulant carries a single anisotropy tensor and therefore cannot
+resolve the three distinct normal stresses of uniform shear, forcing
+$P_{zz}=P_{xx}$ and $N_2=-N_1$. The quantitative normal stresses follow from a
+second (anisotropic-Gaussian) cumulant, in which the reference state is a
+tri-axial Gaussian with principal stresses along the flow, gradient, and
+vorticity directions. The dilute solution of Saha and Alam~\cite{saha2016} gives,
+in our normalisation, $N_1=2\eta\sin2\phi$ and $N_2=3\lambda^2-\eta\sin2\phi$,
+with $(\lambda^2,\eta,\phi)$ fixed by the closed algebraic chain of their
+Eqs.~(B.9)--(B.12); this reproduces the small negative $N_2$ of
+Fig.~\ref{fig:N2} (e.g. $N_2/p=-0.029$ at $e_n=0.8$) and is the route adopted in the
+follow-up extension. The detailed derivation, carried over from the smooth-sphere
+analysis and retitled for rough spheres, is provided in the Supplemental Material.
+
+\section{Closure coefficients}\label{app:coeffs}
+All coefficients are the dilute (Boltzmann) rough-hard-sphere values of Kremer,
+Santos, and Garz\'o~\cite{kremer2014}. With
+$\theta_\infty=\rstar$ the stationary homogeneous-cooling ratio, the reduced
+shear collision frequency, total cooling rate, and per-reservoir cooling rates are
+\begin{align}
+\nu^\star_\eta&=(\tilde\alpha+\tilde\beta)(2-\tilde\alpha-\tilde\beta)
++\tilde\beta^2\theta/(6\kappa),\\
+\zeta^\star&=\tfrac{5}{12}\tfrac{1}{1+\theta}\!\left[1-e_n^2
++(1-\beta^2)\tfrac{\theta+\kappa}{1+\kappa}\right],
+\end{align}
+with $\zeta_{\mathrm t}^\star,\zeta_{\mathrm r}^\star$ from their Eqs.~(3.4)--(3.5),
+the shear viscosity $\eta^\star=[\nu^\star_\eta-\tfrac12\zeta^\star]^{-1}$, and the
+bulk viscosity $\eta_b^\star$ from their Table~I; $f_b=\eta_b^\star/\eta^\star$.
+The smooth limits ($\beta\to-1$) reduce to
+$\eta^\star=24/[(1+e_n)(13-e_n)]$ and $\zeta^\star=\tfrac{5}{12}(1-e_n^2)$, used as
+self-tests. The stationary ratio solves $\rstar=h+\sqrt{1+h^2}$ with $h$ the
+Luding--Huthmann--McNamara--Zippelius~\cite{luding1998} coefficient, cross-checked
+against Huthmann--Zippelius~\cite{huthmann1997}.
+
+\section{DSMC method and convergence}\label{app:dsmc}
+We carry $N=6000$ representative particles with peculiar velocities $\mathbf V_i$
+and spins $\mathbf W_i$; translational temperature is initialised to unity and
+spins to the expected stationary ratio for fast equilibration. Each step performs
+the shear drift $V_x\!\leftarrow\!V_x-aV_y\,\mathrm{d}t$ and no-time-counter
+hard-sphere collisions: candidate pairs $\propto N\,v_{\max}\,\mathrm{d}t$ are
+drawn with random line of centres $\hat{\bm\sigma}$ and accepted with probability
+$(\mathbf g\!\cdot\!\hat{\bm\sigma})/v_{\max}$, the inelastic rough-sphere rule
+then updating velocities and spins. The timestep is scaled adaptively as
+$\mathrm{d}t\propto T_{\mathrm t}^{-1/2}$ so that the drift increment and the
+per-step collision count remain bounded as the gas heats. Observables are
+time-averaged over $\sim\!200$--$400$ collisions per particle after relaxation,
+with standard errors from $6$--$10$ batch means; reported $\mu^\star,N_1/p,N_2/p$
+carry errors at or below the marker size. The free-steady protocol leaves the
+shear rate to the heating/cooling balance; the thermostatted protocol rescales
+$\mathbf V$ to hold $T_{\mathrm t}$ fixed and sweeps the reduced shear rate
+$a^\star=a/\nu$. For the rough thermostatted runs we cap the averaging window
+below the onset of a velocity-space collapse intrinsic to the deterministic
+thermostat in a homogeneous system, and flag any point whose stationary $\rstar$
+departs from the kinetic-theory value. As an independent check that this capping
+does not bias the result, the collapse-free free-steady rheology coincides with
+the thermostatted sweep where the two overlap (at $e_n=0.9,\,\beta=0.5$,
+$a^\star\!\approx\!1.23$: $\mu^\star$ and $N_1/p$ agree to $0.003$ and $0.007$).
+The smooth limit ($\beta=-1$) reproduces
+the digitised IHS rheology of Astillero--Santos~\cite{astillero2005} across
+$e_n=0.5$--$0.9$, and the finite-$\beta$ rheology agrees with the exact
+G\'omez-Gonz\'alez--Garz\'o~\cite{gomezgonzalez2020} closure to $\sim\!3\%$.
+
+\bibliography{refs_rough_gnccr}
+
+\end{document}

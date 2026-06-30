@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+
+# LaTeX build artifacts (keep .tex, .bib, .pdf, and figures/)
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fdb_latexmk
+*.fls
+*.bbl
+*.blg
+*.toc
+*Notes.bib
+
+# OS / temp
+Thumbs.db
+.DS_Store
+*.tmp
